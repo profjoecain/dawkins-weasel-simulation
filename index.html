@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Weasel 2.0</title>
+<meta name="claude:search" content="A browser recreation of Richard Dawkins's weasel program from The Blind Watchmaker, showing cumulative selection evolving a random string into METHINKS IT IS LIKE A WEASEL. Press run to watch generations of mutated copies converge letter by letter, with a log, a progress chart, a side-by-side random monkey typing for comparison, and a histogram of how many generations each run needed. Typewriter-style monospace text in UCL purples.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fafafa,#361a54);--ink:light-dark(#361a54,#fafafa);--soft:light-dark(#eedeff,#2a1342);--line:light-dark(#ddbdff,#5a4377);--acc:light-dark(#993bff,#ba82ff);--mut:light-dark(#5e4b75,#c9b8dc)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:0 auto;padding:16px}
+h1,h2{font-family:"Courier Prime",monospace;line-height:1.05;margin:0}
+button,input,select{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--soft);color:var(--ink);padding:0 14px}
+button{cursor:pointer}button.go{background:var(--acc);border-color:var(--acc);color:var(--bg);font-weight:700}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="pjc-hdr" style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;max-width:1240px;margin:0 auto 1cm;padding:6px max(5vw,16px);font:10pt/1.4 Helvetica,Arial,sans-serif;color:inherit"><span>Professor Joe Cain</span><a href="https://profjoecain.net" style="color:inherit;text-decoration:none">profjoecain.net</a></div>
+<main>
+<style>
+header{margin-bottom:12px}
+h1{font-size:clamp(32px,5vw,50px)}
+.sub{color:var(--mut);margin:6px 0 0;max-width:68ch}
+.stage{background:var(--soft);border-radius:16px;padding:clamp(16px,3vw,28px);margin:14px 0}
+.lab{font-size:14px;color:var(--mut);display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px}
+#best{font:700 clamp(18px,4.2vw,44px)/1.25 "Courier Prime",monospace;letter-spacing:.04em;margin:8px 0 14px;word-break:break-all;white-space:pre-wrap}
+#best .ok{color:var(--ink)}#best .no{color:var(--acc);opacity:.8}
+#tgt{font-family:"Courier Prime",monospace;font-size:clamp(14px,2.4vw,22px);color:var(--mut);word-break:break-all}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:16px}
+.stats div{background:var(--bg);border-radius:10px;padding:10px 12px}
+.stats b{display:block;font:700 clamp(22px,3.4vw,34px)/1.1 "Courier Prime",monospace}
+.stats span{font-size:13px;color:var(--mut)}
+@media(max-width:560px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-top:16px}
+.ctl label{display:grid;gap:2px;font-size:13px;color:var(--mut)}
+.ctl input[type=text]{width:min(100%,360px);font-family:"Courier Prime",monospace;text-transform:uppercase}
+.ctl input[type=number]{width:110px}
+#err{color:var(--ink);font-weight:600;font-size:14px;min-height:1.4em;margin:6px 0 0}
+</style>
+<header>
+<h1>Weasel 2.0</h1>
+<p class="sub"><strong>Weasel 2.0</strong>: A re-imagining for the “weasel” or “Methinks it is like a weasel” experiment proposed in Richard Dawkins (1986) <em>Blind Watchmaker</em>. Each generation, the current string is copied with random typing errors, and the copy closest to the target survives. Compare it with the monkey on the right, typing whole strings at random.</p>
+<p class="sub"><strong>Instruction</strong>: Review the starting parameters, then press Run.</p>
+</header>
+
+<section class="stage" aria-live="polite">
+<div class="lab"><span>Best string this generation</span><span id="tgt"></span></div>
+<div id="best"></div>
+<div class="stats">
+<div><b id="sGen">0</b><span>generations</span></div>
+<div><b id="sScore">0</b><span>letters correct</span></div>
+<div><b id="sCopies">0</b><span>copies bred</span></div>
+<div><b id="sMonkey">0</b><span>monkey's best match</span></div>
+</div>
+<div class="ctl">
+<button class="go" id="run">Run</button>
+<button id="step">One generation</button>
+<button id="reset">New random start</button>
+<label>Target phrase<input type="text" id="phrase" value="METHINKS IT IS LIKE A WEASEL" maxlength="60" autocomplete="off" spellcheck="false"></label>
+<label>Copies per generation<input type="number" id="pop" value="100" min="2" max="2000"></label>
+<label>Error rate per letter (%)<input type="number" id="rate" value="4" min="0.1" max="50" step="0.5"></label>
+<label>Speed<select id="speed"><option value="400">Slow</option><option value="90" selected>Normal</option><option value="0">Fastest</option></select></label>
+</div>
+<p id="err"></p>
+</section>
+
+<style>
+.two{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px;margin-top:8px}
+@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
+h2{font-size:24px;margin-bottom:8px}
+#chart{width:100%;height:220px;display:block;background:var(--soft);border-radius:12px}
+#log{font:15px/1.5 "Courier Prime",monospace;background:var(--soft);border-radius:12px;padding:10px 14px;height:280px;overflow:auto;margin-top:12px;white-space:pre}
+#log em{font-style:normal;color:var(--mut)}
+.monkey{background:var(--soft);border-radius:16px;padding:18px}
+#mStr{font:700 18px/1.4 "Courier Prime",monospace;word-break:break-all;margin:6px 0}
+.odds{display:grid;gap:8px;margin-top:14px}
+.bar{height:14px;background:var(--bg);border-radius:7px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--acc)}
+.odds p{margin:0;font-size:14px}
+.note{font-size:14px;color:var(--mut)}
+</style>
+<div class="two">
+<section>
+<h2>Progress</h2>
+<canvas id="chart" aria-label="Letters correct by generation"></canvas>
+<div id="log" tabindex="0" aria-label="Generation log"></div>
+</section>
+<div class="col">
+<aside class="monkey">
+<h2>The monkey</h2>
+<p class="note">Single-step selection: every attempt is a fresh random string, and nothing is kept between attempts. The dashed “monkey’s best” line on the Progress graph marks the most correct letters any single one of the monkey’s attempts has scored so far, from the same number of strings the weasel programme has bred.</p>
+<div class="lab"><span>Latest attempt</span><span id="mCount">0 attempts</span></div>
+<div id="mStr"></div>
+<div class="odds">
+<p>Chance of hitting the phrase in one attempt: <b id="odds"></b></p>
+<p>Attempts a computer at ten million a second would have made since the Big Bang (about 10<sup>17</sup> seconds): <b>about 10<sup>24</sup></b></p>
+<div class="bar" aria-hidden="true"><i id="oBar"></i></div>
+<p class="note" id="oNote"></p>
+</div>
+</aside>
+<style>
+.col{display:grid;gap:20px;align-content:start}
+.dist{border:1px solid var(--line);border-radius:16px;padding:18px}
+#hist{width:100%;height:260px;display:block;background:var(--soft);border-radius:12px;margin:10px 0}
+.dstats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;text-align:center}
+.dstats b{display:block;font:700 20px/1.1 "Courier Prime",monospace}
+.dstats span{font-size:12px;color:var(--mut)}
+.dctl{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+</style>
+<section class="dist">
+<h2>Generations needed</h2>
+<p class="note">Every completed run for “METHINKS IT IS LIKE A WEASEL” is recorded here, showing how much the number of generations varies from run to run. Purple bars count the runs that needed each number of generations; the dashed line is the cumulative share of runs finished by that point. Only runs at the current copies and error-rate settings are shown.</p>
+<canvas id="hist" aria-label="Distribution of generations needed"></canvas>
+<div class="dstats">
+<div><b id="dN">0</b><span>runs</span></div>
+<div><b id="dMin">–</b><span>fewest</span></div>
+<div><b id="dMed">–</b><span>median ± SD</span></div>
+<div><b id="dMax">–</b><span>most</span></div>
+</div>
+<div class="dctl">
+<button id="batch">Run 50 trials</button>
+<button id="clear">Clear results</button>
+</div>
+<p class="note" id="dNote"></p>
+<!-- STS stands for 'science and technology studies' and UCL stands for 'University College London'. -->
+</section>
+</div>
+</div>
+<p class="note" style="margin-top:20px">Based on Dawkins, R. (1986) <em>The Blind Watchmaker</em>, chapter 3. Dawkins's own run with this target took 43 generations in one trial and 64 in another; numbers here vary with the settings above.</p>
+</main>
+<style>.credit{max-width:1240px;margin:0 auto;padding:16px 16px 32px;border-top:1px solid var(--line);font-size:14px;color:var(--mut)}.credit a{color:inherit}</style>
+<footer class="credit">This simulation was created using Claude Opus 5.5 in December 2026 by Professor Joe Cain &lt;<a href="https://profjoecain.net" style="color:inherit">https://profjoecain.net</a>&gt;. It is copyright Joe Cain 2026. This simulation is available to use under Creative Commons CC-BY-NC-ND.</footer>
+
+<script>
+{
+const A='ABCDEFGHIJKLMNOPQRSTUVWXYZ ';
+const $=id=>document.getElementById(id);
+const rc=()=>A[Math.floor(Math.random()*27)];
+let target,parent,gen,copies,timer=null,hist=[],mAttempts=0,mBest=0,mTimer=null;
+const score=s=>{let n=0;for(let i=0;i<target.length;i++)if(s[i]===target[i])n++;return n};
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+
+function readTarget(){
+  const v=$('phrase').value.toUpperCase();
+  if(!v.length||/[^A-Z ]/.test(v)){$('err').textContent='Use only the letters A to Z and spaces.';return false}
+  $('err').textContent='';target=v;return true;
+}
+function reset(){
+  stop();if(!readTarget())return;
+  parent=[...target].map(rc).join('');gen=0;copies=0;hist=[score(parent)];mAttempts=0;mBest=0;
+  $('log').innerHTML='';logLine();showOdds();render();
+}
+function generation(){
+  const pop=Math.max(2,Math.min(2000,+$('pop').value||100)),r=Math.max(0,Math.min(50,+$('rate').value||4))/100;
+  let best=parent,bs=-1;
+  for(let k=0;k<pop;k++){
+    let c='';for(let i=0;i<target.length;i++)c+=Math.random()<r?rc():parent[i];
+    const s=score(c);if(s>bs){bs=s;best=c}
+  }
+  copies+=pop;parent=best;gen++;hist.push(bs);logLine();
+  // monkey types the same number of strings
+  for(let k=0;k<pop;k++){let m='';for(let i=0;i<target.length;i++)m+=rc();const s=score(m);if(s>mBest)mBest=s;if(k===pop-1)$('mStr').textContent=m}
+  mAttempts+=pop;
+  render();
+  if(bs===target.length){stop(true);record(gen)}
+}
+function logLine(){
+  const L=$('log');L.insertAdjacentHTML('beforeend',`<em>${String(gen).padStart(4)}</em>  ${esc(parent)}\n`);L.scrollTop=L.scrollHeight;
+}
+function render(){
+  $('tgt').textContent='Target: '+target;
+  $('best').innerHTML=[...parent].map((ch,i)=>`<span class="${ch===target[i]?'ok':'no'}">${ch===' '?'&nbsp;':esc(ch)}</span>`).join('');
+  $('sGen').textContent=gen;$('sScore').textContent=score(parent)+'/'+target.length;
+  $('sCopies').textContent=copies.toLocaleString();$('sMonkey').textContent=mBest+'/'+target.length;
+  $('mCount').textContent=mAttempts.toLocaleString()+' attempts';
+  draw();
+}
+function showOdds(){
+  const e=target.length*Math.log10(27);
+  $('odds').innerHTML=`1 in 27<sup>${target.length}</sup> ≈ 1 in 10<sup>${Math.round(e)}</sup>`;
+  const frac=Math.min(1,24/e);$('oBar').style.width=(frac*100).toFixed(1)+'%';
+  $('oNote').textContent=e>24?`The bar shows how far 10^24 attempts gets you on a log scale towards the 10^${Math.round(e)} needed: still short by a factor of about 10^${Math.round(e-24)}.`:'A phrase this short could in principle be found by chance.';
+}
+const col=v=>{const e=document.createElement('i');e.style.color=`var(${v})`;document.body.appendChild(e);const c=getComputedStyle(e).color;e.remove();return c};
+const cv=$('chart');
+function draw(){
+  const w=cv.clientWidth,h=cv.clientHeight,r=devicePixelRatio||1;cv.width=w*r;cv.height=h*r;
+  const x=cv.getContext('2d');x.setTransform(r,0,0,r,0,0);
+  const cs=getComputedStyle(document.body),ink=cs.color,acc=col('--acc'),mut=col('--mut');
+  const pl=36,pr=12,pt=14,pb=26,n=Math.max(hist.length-1,10),T=target.length;
+  x.font='12px Inter,sans-serif';x.fillStyle=mut;x.strokeStyle=mut;x.globalAlpha=.35;
+  x.beginPath();x.moveTo(pl,pt);x.lineTo(w-pr,pt);x.stroke();x.globalAlpha=1;
+  x.fillText(T,8,pt+4);x.fillText('0',20,h-pb);x.fillText('generation '+(hist.length-1),pl,h-8);
+  x.strokeStyle=acc;x.lineWidth=2.5;x.beginPath();
+  hist.forEach((s,i)=>{const X=pl+(w-pl-pr)*i/n,Y=h-pb-(h-pb-pt)*s/T;i?x.lineTo(X,Y):x.moveTo(X,Y)});x.stroke();
+  const Ym=h-pb-(h-pb-pt)*mBest/T;x.setLineDash([5,4]);x.strokeStyle=ink;x.lineWidth=1.2;x.beginPath();x.moveTo(pl,Ym);x.lineTo(w-pr,Ym);x.stroke();x.setLineDash([]);
+  x.fillStyle=ink;x.fillText('monkey’s best',w-pr-90,Ym-5);
+}
+function loop(){generation();if(timer!==null)timer=setTimeout(loop,+$('speed').value)}
+function start(){if(score(parent)===target.length)reset();if(timer!==null)return;timer=0;$('run').textContent='Pause';loop()}
+function stop(done){if(timer)clearTimeout(timer);timer=null;$('run').textContent=done?'Run again':'Run'}
+$('run').onclick=()=>timer===null?start():stop();
+$('step').onclick=()=>{stop();if(score(parent)<target.length)generation()};
+$('reset').onclick=reset;
+$('phrase').onchange=reset;
+const ro=new ResizeObserver(draw);ro.observe(cv);
+const WEASEL='METHINKS IT IS LIKE A WEASEL',KEY='weasel-runs';
+let runs=[];try{runs=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){runs=[]}
+const settings=()=>({p:Math.max(2,Math.min(2000,+$('pop').value||100)),r:Math.max(0,Math.min(50,+$('rate').value||4))});
+function record(g,ph){
+  if((ph||target)!==WEASEL)return;
+  const s=settings();runs.push({g,p:s.p,r:s.r});
+  try{localStorage.setItem(KEY,JSON.stringify(runs))}catch(e){}
+  if(!ph)drawHist();
+}
+function trial(p,r){
+  const T=WEASEL,L=T.length,sc=s=>{let n=0;for(let i=0;i<L;i++)if(s[i]===T[i])n++;return n};
+  let par=[...T].map(rc).join(''),g=0;
+  while(sc(par)<L&&g<20000){let best=par,bs=-1;for(let k=0;k<p;k++){let c='';for(let i=0;i<L;i++)c+=Math.random()<r?rc():par[i];const s=sc(c);if(s>bs){bs=s;best=c}}par=best;g++}
+  return sc(par)===L?g:null;
+}
+const hc=$('hist');
+function drawHist(){
+  const s=settings(),cur=runs.filter(x=>x.p===s.p&&x.r===s.r).map(x=>x.g).sort((a,b)=>a-b),other=runs.length-cur.length;
+  $('dN').textContent=cur.length;
+  $('dMin').textContent=cur.length?cur[0]:'–';$('dMax').textContent=cur.length?cur[cur.length-1]:'–';
+  const n=cur.length,mean=n?cur.reduce((a,b)=>a+b,0)/n:0,sd=n>1?Math.sqrt(cur.reduce((a,v)=>a+(v-mean)**2,0)/(n-1)):0;
+  $('dMed').textContent=n?(n%2?cur[(n-1)/2]:Math.round((cur[n/2-1]+cur[n/2])/2))+' ± '+Math.round(sd):'–';
+  $('dNote').textContent=`Settings: ${s.p} copies per generation, ${s.r}% error rate.`+(other?` ${other} run${other>1?'s':''} at other settings hidden.`:'')+(cur.length?'':' No runs yet: press Run above or Run 50 trials.');
+  const w=hc.clientWidth,h=hc.clientHeight,dp=devicePixelRatio||1;hc.width=w*dp;hc.height=h*dp;
+  const x=hc.getContext('2d');x.setTransform(dp,0,0,dp,0,0);
+  const cs=getComputedStyle(document.body),ink=cs.color,acc=col('--acc'),mut=col('--mut');
+  const hi=n?cur[n-1]:0,XM=hi<=200?200:Math.ceil(hi/25)*25;
+  const pl=50,pr=48,pt=14,pb=46,W=w-pl-pr,H=h-pt-pb,px=v=>pl+W*v/XM;
+  const counts=Array(XM+1).fill(0);cur.forEach(v=>counts[v]++);const top=Math.max(0,...counts),mx=top<=12?13:Math.floor(top*11/10)+1;
+  x.font='12px Inter,sans-serif';x.lineWidth=1;
+  x.strokeStyle=mut;x.globalAlpha=.35;x.beginPath();x.moveTo(pl,pt);x.lineTo(pl+W,pt);x.moveTo(pl,pt+H);x.lineTo(pl+W,pt+H);x.stroke();x.globalAlpha=1;
+  x.fillStyle=mut;x.textAlign='center';
+  const per=W*25/XM,st=per>=34?25:per*2>=34?50:100;
+  for(let t=0;t<=XM;t+=st)x.fillText(t,px(t),pt+H+16);
+  x.fillText('Generations to reach the phrase',pl+W/2,h-8);
+  x.textAlign='right';x.fillText(mx,pl-8,pt+5);x.fillText('0',pl-8,pt+H+4);
+  x.textAlign='left';x.fillText('100%',pl+W+6,pt+5);x.fillText('0%',pl+W+6,pt+H+4);
+  x.save();x.translate(14,pt+H/2);x.rotate(-Math.PI/2);x.textAlign='center';x.fillText('Number of runs',0,0);x.restore();
+  x.save();x.translate(w-8,pt+H/2);x.rotate(Math.PI/2);x.textAlign='center';x.fillText('Cumulative % of runs',0,0);x.restore();
+  x.textAlign='left';
+  if(!n)return;
+  const bw=W/XM;x.fillStyle=acc;x.strokeStyle=acc;
+  if(bw>=4){counts.forEach((c,v)=>{if(!c)return;const bh=H*c/mx;x.fillRect(px(v)-(bw-1)/2,pt+H-bh,bw-1,bh)})}
+  else{x.lineWidth=Math.max(1,bw*.8);x.beginPath();counts.forEach((c,v)=>{if(!c)return;x.moveTo(px(v),pt+H);x.lineTo(px(v),pt+H-H*c/mx)});x.stroke()}
+  x.strokeStyle=ink;x.lineWidth=1.2;x.setLineDash([5,4]);x.beginPath();let cum=0;
+  counts.forEach((c,v)=>{const y0=pt+H-H*cum/n;cum+=c;const y1=pt+H-H*cum/n;v?x.lineTo(px(v),y0):x.moveTo(px(0),y0);x.lineTo(px(v),y1)});x.stroke();x.setLineDash([]);
+}
+const hro=new ResizeObserver(drawHist);hro.observe(hc);
+$('pop').addEventListener('change',drawHist);$('rate').addEventListener('change',drawHist);
+$('clear').onclick=()=>{runs=[];try{localStorage.removeItem(KEY)}catch(e){}drawHist()};
+$('batch').onclick=()=>{
+  const b=$('batch');if(b.disabled)return;b.disabled=true;let left=50;const s=settings();
+  const chunk=()=>{const t=performance.now();while(left>0&&performance.now()-t<40){const g=trial(s.p,s.r/100);if(g!==null)record(g,WEASEL);left--}
+    b.textContent=left?`Running… ${50-left}/50`:'Run 50 trials';drawHist();if(left)setTimeout(chunk,0);else b.disabled=false};
+  chunk();
+};
+reset();
+for(let i=0;i<6;i++)generation();
+}
+</script>
+</body>
+</html>
