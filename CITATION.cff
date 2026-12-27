@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: If you use this simulation, please cite it as below.
+type: software
+title: "Weasel 2.0: a re-imagining of Richard Dawkins's weasel programme"
+version: "2.0.1"
+authors:
+  - family-names: Cain
+    given-names: Joe
+    affiliation: University College London
+    orcid: https://orcid.org/0000-0003-1113-5157
+license: CC-BY-NC-ND-4.0
+url: https://profjoecain.net/richard-dawkins-weasel-programme-simulation-profjoecain/
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.25683610
+    description: Zenodo archive of version 2.0.1
